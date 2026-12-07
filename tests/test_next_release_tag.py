@@ -1,11 +1,17 @@
+import contextlib
+import io
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
 
-from next_release_tag import latest_revision, next_tag  # noqa: E402
+from next_release_tag import latest_revision, main, next_tag, read_args  # noqa: E402
 
 DOCKERFILE = """\
 ARG PYTHON_VERSION=3.13
@@ -61,6 +67,70 @@ class NextTagTest(unittest.TestCase):
         broken = DOCKERFILE.replace("trixie", "13.1 ")
         with self.assertRaises(ValueError):
             next_tag(broken, [])
+
+    def test_error_names_the_missing_arg(self):
+        broken = DOCKERFILE.replace("ARG PYTHON_VERSION=3.13\n", "")
+        with self.assertRaisesRegex(ValueError, "no usable 'ARG PYTHON_VERSION=' line"):
+            read_args(broken)
+
+
+class CommandLineTest(unittest.TestCase):
+    """The script as release.yml runs it: Dockerfile path as argument, tags on stdin."""
+
+    def run_main(self, argv, stdin=""):
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+            unittest.mock.patch("sys.stdin", io.StringIO(stdin)),
+        ):
+            code = main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def dockerfile(self, text):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "Dockerfile"
+        path.write_text(text, encoding="utf-8")
+        return str(path)
+
+    def test_prints_the_next_tag(self):
+        code, out, err = self.run_main(
+            ["next_release_tag.py", self.dockerfile(DOCKERFILE)], "0.0.4\nlatest\n"
+        )
+        self.assertEqual((code, out, err), (0, "trixie-p3.13-mp7.0.0-0.0.5\n", ""))
+
+    def test_wrong_arguments_print_the_usage(self):
+        for argv in (["next_release_tag.py"], ["next_release_tag.py", "a", "b"]):
+            code, out, err = self.run_main(argv)
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn(
+                "Usage: next_release_tag.py Dockerfile < existing-tags.txt", err
+            )
+
+    def test_unusable_dockerfile_is_exit_1(self):
+        path = self.dockerfile("FROM debian:trixie\n")
+        code, out, err = self.run_main(["next_release_tag.py", path])
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(
+            err, "error: Dockerfile has no usable 'ARG DEBIAN_VERSION=' line\n"
+        )
+
+    def test_the_repository_dockerfile_gives_a_deployable_tag(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "scripts" / "next_release_tag.py"),
+                str(ROOT / "Dockerfile"),
+            ],
+            input="trixie-p3.13-mp7.0.0-0.0.13\n0.0.12\n",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        match = DEPLOYMENT_PATTERN.match(result.stdout.strip())
+        self.assertIsNotNone(match, result.stdout)
+        self.assertEqual(match["version"], "0.0.14")
 
 
 if __name__ == "__main__":
