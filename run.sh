@@ -3,7 +3,7 @@
 echo "Starting MapProxy initialization script..."
 
 # Set default repository if SWI_MAPPROXY_CONFIG_REPO is not defined
-REPO_URL=${SWI_MAPPROXY_CONFIG_REPO:-"https://github.com/UNIS-Svalbard-Weather-Information/swi-mapproxy-configuration.git"}
+REPO_URL=${SWI_MAPPROXY_CONFIG_REPO:-"https://github.com/svalbard-watch/swi-mapproxy-configuration.git"}
 echo "Using repository URL: $REPO_URL"
 
 # Clone or update the configuration repository
