@@ -66,8 +66,10 @@ ARG MAPNIK_VERSION
 ARG APP_UID=9001
 ARG APP_GID=9001
 
-# Install runtime dependencies
+# Install runtime dependencies. The upgrade picks up Debian security fixes newer than the
+# base image (the -dev packages pull in linux-libc-dev, whose fixes follow the kernel's).
 RUN apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
     apt-get install -y --no-install-recommends \
     python${PYTHON_VERSION} \
     libpython${PYTHON_VERSION} \
