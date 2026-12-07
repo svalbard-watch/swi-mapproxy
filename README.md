@@ -62,6 +62,8 @@ release-please cannot produce this scheme, so `scripts/next_release_tag.py` comp
 still build through `.github/workflows/docker-build-push.yml`, which is how `DEV` builds are made.
 
 When bumping MapProxy, change `MAPPROXY_VERSION` and `MAPPROXY_COMMIT` (the commit of that tag)
-in the `Dockerfile` and `mapproxy==` in `pyproject.toml`, then refresh `uv.lock`. MapProxy is
-installed from source, so Dependabot does not track it: watch
-<https://github.com/mapproxy/mapproxy/security/advisories> and the releases page.
+in the `Dockerfile` and `mapproxy==` in `pyproject.toml`, then refresh `uv.lock`. Dependabot
+bumps only the `pyproject.toml` pin and the lock; `tests/test_mapproxy_pin.py` then fails its
+pull request until the two `Dockerfile` ARGs follow. Find the tag's commit with
+`git ls-remote https://github.com/mapproxy/mapproxy.git refs/tags/<version>`. Security fixes
+are announced at <https://github.com/mapproxy/mapproxy/security/advisories>.
