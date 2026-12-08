@@ -20,6 +20,9 @@ on:
       - health-check.sh
       - mapproxy.yaml.default
       - uwsgi.ini.default
+      # Rewritten by the daily image rescan's rebuild pull request (swi-shared-workflows
+      # image-rescan, rebuild-file): a rebuild for OS security fixes, with no other change.
+      - .rebuild
   # Rebuild and release without a code change, for example to pick up base image fixes.
   workflow_dispatch:
 
