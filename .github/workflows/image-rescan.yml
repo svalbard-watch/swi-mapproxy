@@ -16,7 +16,7 @@ name: Image rescan
 
 on:
   schedule:
-    - cron: "35 10 * * *"
+    - cron: "17 4 * * *"
   workflow_dispatch:
     inputs:
       dry-run:
