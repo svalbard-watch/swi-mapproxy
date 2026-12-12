@@ -13,10 +13,11 @@ dependencies = [
     "uwsgi>=2.0",
 ]
 
-# Tests of the release tag script (scripts/), run by CI with pytest and coverage.
+# Tests of the release tag script (scripts/) and of cache_headers.py, run by CI with pytest
+# and coverage.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=scripts --cov-report=term-missing"
+addopts = "--cov=scripts --cov=cache_headers --cov-report=term-missing"
 
 [tool.coverage.run]
 branch = true

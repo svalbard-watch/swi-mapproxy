@@ -23,6 +23,7 @@ ARG MAPPROXY_COMMIT
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     build-essential \
+    libpcre2-dev \
     python${PYTHON_VERSION} \
     python${PYTHON_VERSION}-dev \
     python3-pip \
@@ -49,7 +50,7 @@ WORKDIR /tmp/mapproxy
 RUN pip install --no-cache-dir --break-system-packages --no-deps .
 
 # Copy configuration files and scripts
-COPY config.py /mapproxy/
+COPY config.py cache_headers.py /mapproxy/
 COPY uwsgi.ini.default /mapproxy/
 COPY mapproxy.yaml.default /mapproxy/user_config/
 COPY run.sh /mapproxy/

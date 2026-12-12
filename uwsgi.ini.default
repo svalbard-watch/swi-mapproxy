@@ -25,6 +25,9 @@ need-app = true
 
 ; Serve static files from /metadata
 static-map = /metadata=/mapproxy/metadata
+; The sea ice and avalanche legends change with their tiles: the browser must revalidate them
+; (the tiles themselves are handled in cache_headers.py)
+route = ^/metadata/(met_icechart|avalanche-forecast-[01])/ addheader:Cache-Control: public, no-cache
 
 ; Use reload
 touch-reload = /mapproxy/data/reload.trigger
