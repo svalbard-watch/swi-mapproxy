@@ -30,6 +30,17 @@ The service can be configured using:
 - Custom configuration files in `/mapproxy/user_config/`
 - Default configurations if no custom settings are provided
 
+## Browser caching
+
+The sea ice chart (`met_icechart`) and the avalanche forecasts (`avalanche-forecast-0`, `-1`)
+change while their tile URLs stay the same, so browsers must ask on every use
+(`Cache-Control: public, no-cache`) and get `304 Not Modified` only while the image is
+unchanged. `cache_headers.py` does this for the tiles, a `route` in `uwsgi.ini.default` for the
+legends; a new layer of this kind goes in both. The other layers keep MapProxy's headers.
+
+A reverse proxy in front of MapProxy must not overwrite these headers. A custom `uwsgi.ini`
+needs the same `route`.
+
 ## Components
 
 - MapProxy for map service caching and transformation

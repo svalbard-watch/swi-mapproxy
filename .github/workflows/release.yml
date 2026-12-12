@@ -16,6 +16,7 @@ on:
       - uv.lock
       - patches/**
       - config.py
+      - cache_headers.py
       - run.sh
       - health-check.sh
       - mapproxy.yaml.default

@@ -7,4 +7,7 @@
 # fileConfig(r'/mapproxy/config/log.ini', {'here': os.path.dirname(__file__)})
 
 from mapproxy.wsgiapp import make_wsgi_app
-application = make_wsgi_app(r'/mapproxy/config/mapproxy.yaml')
+
+from cache_headers import browser_cache_headers
+
+application = browser_cache_headers(make_wsgi_app(r'/mapproxy/config/mapproxy.yaml'))
