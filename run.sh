@@ -2,54 +2,82 @@
 
 echo "Starting MapProxy initialization script..."
 
+# Everything lives under /mapproxy in the image; the tests point SWI_MAPPROXY_HOME elsewhere.
+HOME_DIR=${SWI_MAPPROXY_HOME:-/mapproxy}
+CONFIG_DIR="$HOME_DIR/swi-mapproxy-configuration"
+
 # Set default repository if SWI_MAPPROXY_CONFIG_REPO is not defined
 REPO_URL=${SWI_MAPPROXY_CONFIG_REPO:-"https://github.com/svalbard-watch/swi-mapproxy-configuration.git"}
 echo "Using repository URL: $REPO_URL"
 
+# The version of the configuration to run: a tag or a commit of the configuration repository,
+# set by the deployment so that a configuration change goes through its release flow.
+CONFIG_REF=${SWI_MAPPROXY_CONFIG_REF:-}
+
 # Clone or update the configuration repository
-if [ -d "/mapproxy/swi-mapproxy-configuration/.git" ]; then
+if [ -d "$CONFIG_DIR/.git" ]; then
     echo "Updating existing configuration repository..."
-    cd /mapproxy/swi-mapproxy-configuration
-    git pull
+    git -C "$CONFIG_DIR" fetch --quiet --tags --force origin \
+        || echo "WARNING: could not fetch the configuration repository, using the local copy"
 else
     echo "Cloning configuration repository..."
-    git clone "$REPO_URL" /mapproxy/swi-mapproxy-configuration
+    git clone --quiet "$REPO_URL" "$CONFIG_DIR" \
+        || echo "WARNING: could not clone the configuration repository"
+fi
+
+# Check out the pinned version, or follow the default branch while none is set
+if [ -n "$CONFIG_REF" ]; then
+    echo "Checking out configuration version $CONFIG_REF"
+    if ! git -C "$CONFIG_DIR" checkout --quiet --detach "$CONFIG_REF^{commit}"; then
+        echo "ERROR: cannot check out SWI_MAPPROXY_CONFIG_REF=$CONFIG_REF from $REPO_URL" >&2
+        exit 1
+    fi
+elif [ -d "$CONFIG_DIR/.git" ]; then
+    echo "WARNING: SWI_MAPPROXY_CONFIG_REF is not set, following the default branch"
+    git -C "$CONFIG_DIR" checkout --quiet --detach origin/HEAD \
+        || echo "WARNING: could not check out the default branch"
+fi
+if [ -d "$CONFIG_DIR/.git" ]; then
+    echo "Configuration at $(git -C "$CONFIG_DIR" rev-parse HEAD)"
 fi
 
 # Simlink uwsgi from user config, or config if it exists and default to the main one
 echo "Setting up uwsgi configuration..."
-if [ -f "/mapproxy/user_config/uwsgi.ini" ]; then
+if [ -f "$HOME_DIR/user_config/uwsgi.ini" ]; then
     echo "Using uwsgi configuration from user_config"
-    ln -sf /mapproxy/user_config/uwsgi.ini /mapproxy/uwsgi.ini
-elif [ -f "/mapproxy/swi-mapproxy-configuration/uwsgi.ini" ]; then
+    ln -sf "$HOME_DIR/user_config/uwsgi.ini" "$HOME_DIR/uwsgi.ini"
+elif [ -f "$CONFIG_DIR/uwsgi.ini" ]; then
     echo "Using uwsgi configuration from repository"
-    ln -sf /mapproxy/swi-mapproxy-configuration/uwsgi.ini /mapproxy/uwsgi.ini
+    ln -sf "$CONFIG_DIR/uwsgi.ini" "$HOME_DIR/uwsgi.ini"
 else
     echo "Using default uwsgi configuration"
-    ln -sf /mapproxy/uwsgi.ini.default /mapproxy/uwsgi.ini
+    ln -sf "$HOME_DIR/uwsgi.ini.default" "$HOME_DIR/uwsgi.ini"
 fi
 
 # Generate mapproxy.yaml configuration
 echo "Setting up mapproxy configuration..."
-if [ -f "/mapproxy/user_config/mapproxy.yaml" ]; then
+if [ -f "$HOME_DIR/user_config/mapproxy.yaml" ]; then
     echo "Using mapproxy configuration from user_config"
-    envsubst < /mapproxy/user_config/mapproxy.yaml > /mapproxy/config/mapproxy.yaml
-elif [ -f "/mapproxy/swi-mapproxy-configuration/mapproxy.yaml" ]; then
+    SOURCE="$HOME_DIR/user_config/mapproxy.yaml"
+elif [ -f "$CONFIG_DIR/mapproxy.yaml" ]; then
     echo "Using mapproxy configuration from repository"
-    envsubst < /mapproxy/swi-mapproxy-configuration/mapproxy.yaml > /mapproxy/config/mapproxy.yaml
+    SOURCE="$CONFIG_DIR/mapproxy.yaml"
 else
     echo "Using default mapproxy configuration"
-    envsubst < /mapproxy/user_config/mapproxy.yaml.default > /mapproxy/config/mapproxy.yaml
+    SOURCE="$HOME_DIR/user_config/mapproxy.yaml.default"
 fi
+mkdir -p "$HOME_DIR/config"
+envsubst < "$SOURCE" > "$HOME_DIR/config/mapproxy.yaml"
 
 # Copy Metadata if exists
-if [ -d "/mapproxy/swi-mapproxy-configuration/metadata" ]; then
+if [ -d "$CONFIG_DIR/metadata" ]; then
     echo "Copying metadata files..."
-    cp -r /mapproxy/swi-mapproxy-configuration/metadata/* /mapproxy/metadata/
+    mkdir -p "$HOME_DIR/metadata"
+    cp -r "$CONFIG_DIR/metadata/"* "$HOME_DIR/metadata/"
 fi
 
-mkdir /mapproxy/data/
-touch /mapproxy/data/reload.trigger
+mkdir -p "$HOME_DIR/data/"
+touch "$HOME_DIR/data/reload.trigger"
 
 echo "Starting MapProxy server..."
-uwsgi --ini /mapproxy/uwsgi.ini
+uwsgi --ini "$HOME_DIR/uwsgi.ini"
