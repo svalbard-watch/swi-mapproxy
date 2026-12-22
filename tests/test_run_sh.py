@@ -1,4 +1,5 @@
-"""run.sh: the configuration version the deployment pins, and uwsgi.ini from the image only.
+"""run.sh: the configuration version the deployment pins, uwsgi.ini from the image only, and
+envsubst limited to the variables mapproxy.yaml uses.
 
 Each test runs the real script with bash against a local configuration repository, in a
 temporary folder standing in for /mapproxy, with a stub uwsgi that records its arguments.
@@ -159,6 +160,23 @@ def test_a_restart_without_the_network_keeps_a_ref_it_already_has(home, repo, tm
     assert result.returncode == 0, result.stderr
     assert "could not fetch" in result.stdout
     assert generated(home).startswith("version: v1\n")
+
+
+def test_only_the_mapproxy_variables_are_substituted(home, repo):
+    assert run(home, repo, "v1").returncode == 0
+    text = generated(home)
+    assert "host: redis\n" in text
+    assert "port: 6379\n" in text
+    assert "do-not-leak" not in text
+    assert "secret: $SWI_SECRET_TOKEN\n" in text
+
+
+def test_the_variable_list_can_be_replaced(home, repo):
+    result = run(home, repo, "v1", SWI_MAPPROXY_CONFIG_VARS="$SWI_SECRET_TOKEN")
+    assert result.returncode == 0, result.stderr
+    text = generated(home)
+    assert "secret: do-not-leak\n" in text
+    assert "host: $MAPPROXY_REDIS_HOST\n" in text
 
 
 def test_uwsgi_ini_never_comes_from_the_configuration_repository(home, repo):

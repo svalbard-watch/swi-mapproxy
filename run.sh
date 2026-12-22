@@ -14,6 +14,10 @@ echo "Using repository URL: $REPO_URL"
 # set by the deployment so that a configuration change goes through its release flow.
 CONFIG_REF=${SWI_MAPPROXY_CONFIG_REF:-}
 
+# The only variables envsubst fills in mapproxy.yaml, so no other environment variable (a
+# secret of this container, for example) can end up in the generated configuration.
+CONFIG_VARS=${SWI_MAPPROXY_CONFIG_VARS:-'$MAPPROXY_REDIS_HOST $MAPPROXY_REDIS_PORT $MAPPROXY_REDIS_USERNAME $MAPPROXY_REDIS_PASSWORD'}
+
 # Clone or update the configuration repository
 if [ -d "$CONFIG_DIR/.git" ]; then
     echo "Updating existing configuration repository..."
@@ -65,7 +69,7 @@ else
     SOURCE="$HOME_DIR/user_config/mapproxy.yaml.default"
 fi
 mkdir -p "$HOME_DIR/config"
-envsubst < "$SOURCE" > "$HOME_DIR/config/mapproxy.yaml"
+envsubst "$CONFIG_VARS" < "$SOURCE" > "$HOME_DIR/config/mapproxy.yaml"
 
 # Copy Metadata if exists
 if [ -d "$CONFIG_DIR/metadata" ]; then
