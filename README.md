@@ -24,11 +24,24 @@ If needed to trigger a reload from WSGI, it is possible to `touch /mapproxy/data
 
 ## Configuration
 
-The service can be configured using:
+At every start, `run.sh` fetches the configuration repository
+([swi-mapproxy-configuration](https://github.com/svalbard-watch/swi-mapproxy-configuration)),
+checks out the version the deployment pins, and renders its `mapproxy.yaml`.
 
-- Environment variable `SWI_MAPPROXY_CONFIG_REPO` for custom repository URL
-- Custom configuration files in `/mapproxy/user_config/`
-- Default configurations if no custom settings are provided
+| Variable | Default | What it does |
+|---|---|---|
+| `SWI_MAPPROXY_CONFIG_REPO` | the svalbard-watch repository | URL of the configuration repository |
+| `SWI_MAPPROXY_CONFIG_REF` | unset | Tag or commit of the configuration to run. The container stops at start-up when it cannot be checked out. Unset, it follows the default branch and logs a warning: set it in every deployment, so a configuration change goes through the release flow |
+| `SWI_MAPPROXY_CONFIG_VARS` | `$MAPPROXY_REDIS_HOST $MAPPROXY_REDIS_PORT $MAPPROXY_REDIS_USERNAME $MAPPROXY_REDIS_PASSWORD` | The only variables `envsubst` fills in `mapproxy.yaml`. Any other `$NAME` stays as it is, so no other variable of the container ends up in the configuration. Replace the list if a configuration needs more |
+
+The configuration repository supplies `mapproxy.yaml` and `metadata/` only. Files in
+`/mapproxy/user_config/` take precedence: `mapproxy.yaml` (rendered the same way) and
+`uwsgi.ini`. Without them, `uwsgi.ini` is the image's `uwsgi.ini.default`, never a file
+from the configuration repository. Without any configuration repository, the image's
+`mapproxy.yaml.default` is used.
+
+`tests/test_run_sh.py` runs the real `run.sh` against a local repository (Linux, or any
+system with bash, git and envsubst; skipped on Windows).
 
 ## Browser caching
 
