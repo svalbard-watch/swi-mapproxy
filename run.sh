@@ -41,14 +41,12 @@ if [ -d "$CONFIG_DIR/.git" ]; then
     echo "Configuration at $(git -C "$CONFIG_DIR" rev-parse HEAD)"
 fi
 
-# Simlink uwsgi from user config, or config if it exists and default to the main one
+# uwsgi from user config, or the image's default. Never from the configuration repository:
+# it holds MapProxy data only, and uwsgi.ini decides what the server runs.
 echo "Setting up uwsgi configuration..."
 if [ -f "$HOME_DIR/user_config/uwsgi.ini" ]; then
     echo "Using uwsgi configuration from user_config"
     ln -sf "$HOME_DIR/user_config/uwsgi.ini" "$HOME_DIR/uwsgi.ini"
-elif [ -f "$CONFIG_DIR/uwsgi.ini" ]; then
-    echo "Using uwsgi configuration from repository"
-    ln -sf "$CONFIG_DIR/uwsgi.ini" "$HOME_DIR/uwsgi.ini"
 else
     echo "Using default uwsgi configuration"
     ln -sf "$HOME_DIR/uwsgi.ini.default" "$HOME_DIR/uwsgi.ini"

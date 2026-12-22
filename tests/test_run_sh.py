@@ -1,4 +1,4 @@
-"""run.sh: the configuration version the deployment pins.
+"""run.sh: the configuration version the deployment pins, and uwsgi.ini from the image only.
 
 Each test runs the real script with bash against a local configuration repository, in a
 temporary folder standing in for /mapproxy, with a stub uwsgi that records its arguments.
@@ -159,6 +159,17 @@ def test_a_restart_without_the_network_keeps_a_ref_it_already_has(home, repo, tm
     assert result.returncode == 0, result.stderr
     assert "could not fetch" in result.stdout
     assert generated(home).startswith("version: v1\n")
+
+
+def test_uwsgi_ini_never_comes_from_the_configuration_repository(home, repo):
+    assert run(home, repo, "v1").returncode == 0
+    assert (home / "uwsgi.ini").read_text() == "[uwsgi]\nfrom = image\n"
+
+
+def test_a_user_config_uwsgi_ini_is_used(home, repo):
+    (home / "user_config" / "uwsgi.ini").write_text("[uwsgi]\nfrom = user\n")
+    assert run(home, repo, "v1").returncode == 0
+    assert (home / "uwsgi.ini").read_text() == "[uwsgi]\nfrom = user\n"
 
 
 def test_a_user_config_mapproxy_yaml_wins_over_the_repository(home, repo):
