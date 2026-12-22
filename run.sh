@@ -32,7 +32,8 @@ fi
 # Check out the pinned version, or follow the default branch while none is set
 if [ -n "$CONFIG_REF" ]; then
     echo "Checking out configuration version $CONFIG_REF"
-    if ! git -C "$CONFIG_DIR" checkout --quiet --detach "$CONFIG_REF^{commit}"; then
+    COMMIT=$(git -C "$CONFIG_DIR" rev-parse --verify --quiet "$CONFIG_REF^{commit}")
+    if [ -z "$COMMIT" ] || ! git -C "$CONFIG_DIR" checkout --quiet --detach "$COMMIT"; then
         echo "ERROR: cannot check out SWI_MAPPROXY_CONFIG_REF=$CONFIG_REF from $REPO_URL" >&2
         exit 1
     fi
