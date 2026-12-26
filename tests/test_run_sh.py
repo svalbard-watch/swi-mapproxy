@@ -77,7 +77,11 @@ def home(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     uwsgi = bin_dir / "uwsgi"
-    uwsgi.write_text('#!/bin/bash\necho "$@" > "$SWI_MAPPROXY_HOME/uwsgi.args"\n')
+    uwsgi.write_text(
+        "#!/bin/bash\n"
+        'echo "$@" > "$SWI_TEST_OUT/uwsgi.args"\n'
+        'echo "$SWI_MAPPROXY_CONFIG_FILE" > "$SWI_TEST_OUT/config.file"\n'
+    )
     uwsgi.chmod(0o755)
     return path
 
@@ -87,6 +91,7 @@ def run(home, repo, ref=None, **env):
         "PATH": f"{home.parent / 'bin'}{os.pathsep}{os.environ['PATH']}",
         "HOME": str(home.parent),
         "SWI_MAPPROXY_HOME": str(home),
+        "SWI_TEST_OUT": str(home.parent),
         "SWI_MAPPROXY_CONFIG_REPO": str(repo["path"]),
         "MAPPROXY_REDIS_HOST": "redis",
         "MAPPROXY_REDIS_PORT": "6379",
@@ -108,13 +113,24 @@ def generated(home):
     return (home / "config" / "mapproxy.yaml").read_text()
 
 
+def uwsgi_ini(home):
+    """The file uwsgi was started with."""
+    option, path = (home.parent / "uwsgi.args").read_text().split()
+    assert option == "--ini"
+    return Path(path)
+
+
+def tree(path):
+    return {str(item.relative_to(path)) for item in path.rglob("*")}
+
+
 def test_a_pinned_tag_is_checked_out(home, repo):
     result = run(home, repo, "v1")
     assert result.returncode == 0, result.stderr
     assert generated(home).startswith("version: v1\n")
     assert f"Configuration at {repo['v1']}" in result.stdout
     assert (home / "metadata" / "layer" / "legend.json").read_text() == '{"v": 1}\n'
-    assert (home / "uwsgi.args").read_text().split() == ["--ini", f"{home}/uwsgi.ini"]
+    assert uwsgi_ini(home) == home / "uwsgi.ini.default"
 
 
 def test_a_pinned_commit_is_checked_out_behind_the_default_branch(home, repo):
@@ -127,14 +143,14 @@ def test_a_ref_that_cannot_be_checked_out_stops_the_start(home, repo):
     result = run(home, repo, "no-such-tag")
     assert result.returncode == 1
     assert "cannot check out SWI_MAPPROXY_CONFIG_REF=no-such-tag" in result.stderr
-    assert not (home / "uwsgi.args").exists()
+    assert not (home.parent / "uwsgi.args").exists()
     assert not (home / "config" / "mapproxy.yaml").exists()
 
 
 def test_an_unreachable_repository_with_a_ref_stops_the_start(home, repo, tmp_path):
     result = run(home, repo, "v1", SWI_MAPPROXY_CONFIG_REPO=str(tmp_path / "missing"))
     assert result.returncode == 1
-    assert not (home / "uwsgi.args").exists()
+    assert not (home.parent / "uwsgi.args").exists()
 
 
 def test_without_a_ref_the_default_branch_is_followed_with_a_warning(home, repo):
@@ -181,13 +197,13 @@ def test_the_variable_list_can_be_replaced(home, repo):
 
 def test_uwsgi_ini_never_comes_from_the_configuration_repository(home, repo):
     assert run(home, repo, "v1").returncode == 0
-    assert (home / "uwsgi.ini").read_text() == "[uwsgi]\nfrom = image\n"
+    assert uwsgi_ini(home).read_text() == "[uwsgi]\nfrom = image\n"
 
 
 def test_a_user_config_uwsgi_ini_is_used(home, repo):
     (home / "user_config" / "uwsgi.ini").write_text("[uwsgi]\nfrom = user\n")
     assert run(home, repo, "v1").returncode == 0
-    assert (home / "uwsgi.ini").read_text() == "[uwsgi]\nfrom = user\n"
+    assert uwsgi_ini(home).read_text() == "[uwsgi]\nfrom = user\n"
 
 
 def test_a_user_config_mapproxy_yaml_wins_over_the_repository(home, repo):
@@ -200,3 +216,24 @@ def test_without_any_repository_the_image_default_is_used(home, repo, tmp_path):
     result = run(home, repo, SWI_MAPPROXY_CONFIG_REPO=str(tmp_path / "missing"))
     assert result.returncode == 0, result.stderr
     assert generated(home) == "version: default\n"
+
+
+def test_with_a_run_dir_nothing_else_is_written(home, repo, tmp_path):
+    """For a read-only root filesystem: only the run dir and the two volumes are writable."""
+    run_dir = tmp_path / "run" / "mapproxy"
+    (home / "data").mkdir()
+    (home / "metadata").mkdir()
+    before = tree(home)
+    result = run(home, repo, "v1", SWI_MAPPROXY_RUN_DIR=str(run_dir))
+    assert result.returncode == 0, result.stderr
+    config = run_dir / "config" / "mapproxy.yaml"
+    assert config.read_text().startswith("version: v1\n")
+    assert (tmp_path / "config.file").read_text().strip() == str(config)
+    new = tree(home) - before
+    assert new and all(name.split(os.sep)[0] in ("data", "metadata") for name in new), new
+
+
+def test_without_a_run_dir_the_configuration_stays_in_the_home(home, repo, tmp_path):
+    assert run(home, repo, "v1").returncode == 0
+    config = home / "config" / "mapproxy.yaml"
+    assert (tmp_path / "config.file").read_text().strip() == str(config)

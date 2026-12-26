@@ -4,7 +4,10 @@ echo "Starting MapProxy initialization script..."
 
 # Everything lives under /mapproxy in the image; the tests point SWI_MAPPROXY_HOME elsewhere.
 HOME_DIR=${SWI_MAPPROXY_HOME:-/mapproxy}
-CONFIG_DIR="$HOME_DIR/swi-mapproxy-configuration"
+# Everything this script writes, apart from the data and metadata volumes. With a read-only root
+# filesystem, point it at a tmpfs: SWI_MAPPROXY_RUN_DIR=/run/mapproxy
+RUN_DIR=${SWI_MAPPROXY_RUN_DIR:-$HOME_DIR}
+CONFIG_DIR="$RUN_DIR/swi-mapproxy-configuration"
 
 # Set default repository if SWI_MAPPROXY_CONFIG_REPO is not defined
 REPO_URL=${SWI_MAPPROXY_CONFIG_REPO:-"https://github.com/svalbard-watch/swi-mapproxy-configuration.git"}
@@ -51,10 +54,10 @@ fi
 echo "Setting up uwsgi configuration..."
 if [ -f "$HOME_DIR/user_config/uwsgi.ini" ]; then
     echo "Using uwsgi configuration from user_config"
-    ln -sf "$HOME_DIR/user_config/uwsgi.ini" "$HOME_DIR/uwsgi.ini"
+    UWSGI_INI="$HOME_DIR/user_config/uwsgi.ini"
 else
     echo "Using default uwsgi configuration"
-    ln -sf "$HOME_DIR/uwsgi.ini.default" "$HOME_DIR/uwsgi.ini"
+    UWSGI_INI="$HOME_DIR/uwsgi.ini.default"
 fi
 
 # Generate mapproxy.yaml configuration
@@ -69,8 +72,10 @@ else
     echo "Using default mapproxy configuration"
     SOURCE="$HOME_DIR/user_config/mapproxy.yaml.default"
 fi
-mkdir -p "$HOME_DIR/config"
-envsubst "$CONFIG_VARS" < "$SOURCE" > "$HOME_DIR/config/mapproxy.yaml"
+mkdir -p "$RUN_DIR/config"
+envsubst "$CONFIG_VARS" < "$SOURCE" > "$RUN_DIR/config/mapproxy.yaml"
+# Where config.py, the WSGI module, reads it
+export SWI_MAPPROXY_CONFIG_FILE="$RUN_DIR/config/mapproxy.yaml"
 
 # Copy Metadata if exists
 if [ -d "$CONFIG_DIR/metadata" ]; then
@@ -83,4 +88,4 @@ mkdir -p "$HOME_DIR/data/"
 touch "$HOME_DIR/data/reload.trigger"
 
 echo "Starting MapProxy server..."
-uwsgi --ini "$HOME_DIR/uwsgi.ini"
+uwsgi --ini "$UWSGI_INI"
